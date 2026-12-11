@@ -208,3 +208,52 @@ def repost_invoices_to_fbr():
 	if invoices_to_fbr:
 		info_msg = f"<h2>Queued background job for reposting to FBR:</h2>\n{invoices_str}"
 		frappe.log_error(info_msg, "FBR Reposting Log")
+
+
+# fbr_invoice_no values that mean the invoice has not been fiscalized yet
+FBR_INVOICE_NOT_SET = (None, "", "Not Available")
+
+
+@frappe.whitelist()
+def send_to_fbr(docname):
+	"""Send a submitted Sales Invoice that has no FBR Invoice No to FBR.
+
+	Called from the "Send to FBR" button, which is shown only for companies
+	with FBR Integration enabled.
+	"""
+	doc = frappe.get_doc("Sales Invoice", docname)
+	doc.check_permission("submit")
+
+	if doc.docstatus != 1:
+		frappe.throw(_("Only submitted Sales Invoices can be sent to FBR."))
+
+	if not frappe.db.get_value("Company", doc.company, "is_fbr_integration"):
+		frappe.throw(_("FBR Integration is not enabled for Company {0}.").format(doc.company))
+
+	if doc.return_against and not doc.is_pos:
+		frappe.throw(_("Credit notes created outside POS are not sent to FBR."))
+
+	if not doc.pos_profile:
+		frappe.throw(_("Sales Invoice {0} has no POS Profile, so there are no FBR credentials to send it with.").format(doc.name))
+
+	pos_id, pos_token = frappe.db.get_value("POS Profile", doc.pos_profile, ["pos_id", "pos_token"]) or (None, None)
+	if not (pos_id and pos_token):
+		frappe.throw(_("Set POS ID and POS Token on POS Profile {0} before sending to FBR.").format(doc.pos_profile))
+
+	# Lock the row so a double click cannot fiscalize the same invoice twice.
+	# The lock is held until set_invoice_number() commits the FBR response.
+	current = frappe.db.get_value("Sales Invoice", doc.name, "fbr_invoice_no", for_update=True)
+	if current not in FBR_INVOICE_NOT_SET:
+		frappe.throw(_("Sales Invoice {0} already has FBR Invoice No {1}.").format(doc.name, current))
+
+	# The user is already allowed to submit this invoice, so skip the
+	# per-POS-Profile "FBR User" check, as the background repost job does.
+	resp = send_pos_invoice_fbr(doc, is_admin=True)
+	invoice_number = resp.get("invoice_number") if resp else None
+
+	if not invoice_number:
+		# Keep the Error Logs written by send_pos_invoice_fbr; throw rolls back.
+		frappe.db.commit()
+		frappe.throw(_("FBR did not return an invoice number. See Error Log entries titled 'FBR eInvoice Msg' or 'FBR eInvoicing Error' for details."))
+
+	return invoice_number

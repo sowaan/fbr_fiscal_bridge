@@ -118,6 +118,18 @@
       "read_only": 1,
       "ignore_if_exists": 1,
       "name": "Sales Invoice-fbr_invoice_no"
+    },
+    {
+      "doctype": "Custom Field",
+      "dt": "Company",
+      "fieldname": "is_fbr_integration",
+      "fieldtype": "Check",
+      "label": "FBR Integration",
+      "default": "0",
+      "description": "Show the Send to FBR button on this company's submitted Sales Invoices that have no FBR Invoice No",
+      "insert_after": "tax_id",
+      "ignore_if_exists": 1,
+      "name": "Company-is_fbr_integration"
     }
   ]
   
