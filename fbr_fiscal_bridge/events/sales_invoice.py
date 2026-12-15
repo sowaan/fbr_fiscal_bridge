@@ -71,13 +71,15 @@ def send_pos_invoice_fbr(doc, method=None, is_admin=False):
         else:
             tax_rate = 0
 
-        # Returns are sent with the same negative amounts they carry in
-        # ERPNext, so the FBR fee shows as -1 in the portal and
-        # TotalBillAmount still equals TotalSaleValue + TotalTaxCharged.
+        # FBR rejects negative amounts on a credit note (Code 102: "Invalid Total
+        # Bill Amount, Invalid Total Quantity, Invalid Total Sale Value, Invalid
+        # Total Tax Charged"); the same return sent with positive values was
+        # accepted. Returns carry negative qty and totals in ERPNext, so send
+        # them positive: InvoiceType 3 is what marks the invoice as a return.
         for item in doc.get("items"):
 
-            qty = item.get("qty")
-            rate = item.get("rate")
+            qty = abs(flt(item.get("qty")))
+            rate = abs(flt(item.get("rate")))
             sale_value = rate * qty
             total_amount = sale_value * (1 + tax_rate / 100)
             tax_charged = (sale_value * tax_rate) / 100
@@ -109,10 +111,10 @@ def send_pos_invoice_fbr(doc, method=None, is_admin=False):
             "BuyerCNIC": None,
             "BuyerName": None,
             "BuyerPhoneNumber": None,
-            "TotalBillAmount": doc.get('grand_total'),
+            "TotalBillAmount": abs(flt(doc.get('grand_total'))),
             "TotalQuantity": total_qty,
-            "TotalSaleValue": doc.get('net_total'),
-            "TotalTaxCharged": doc.get('total_taxes_and_charges'),
+            "TotalSaleValue": abs(flt(doc.get('net_total'))),
+            "TotalTaxCharged": abs(flt(doc.get('total_taxes_and_charges'))),
             "Discount": "0",
             "FurtherTax": "0",
             "PaymentMode": 1,
