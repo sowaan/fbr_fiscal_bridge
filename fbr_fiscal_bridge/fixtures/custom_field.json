@@ -84,6 +84,7 @@
       "label": "FBR Fiscal Invoice Number",
       "insert_after": "custom_qr_code",
       "read_only": 1,
+      "no_copy": 1,
       "translatable": 1,
       "ignore_if_exists": 1,
       "name": "Sales Invoice-custom_fbr_fiscal_invoice_number"
@@ -116,6 +117,7 @@
       "label": "FBR Invoice No",
       "insert_after": "due_date",
       "read_only": 1,
+      "no_copy": 1,
       "ignore_if_exists": 1,
       "name": "Sales Invoice-fbr_invoice_no"
     },

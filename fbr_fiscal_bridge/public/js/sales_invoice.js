@@ -4,8 +4,33 @@ const FBR_INVOICE_NOT_SET = ["", "Not Available"];
 frappe.ui.form.on("Sales Invoice", {
 	refresh(frm) {
 		add_send_to_fbr_button(frm);
+		show_last_fbr_error(frm);
 	},
 });
+
+// While the invoice has no FBR number, show why the last attempt failed.
+function show_last_fbr_error(frm) {
+	const doc = frm.doc;
+	if (doc.__islocal || doc.docstatus === 2 || !FBR_INVOICE_NOT_SET.includes(doc.fbr_invoice_no || "")) return;
+
+	frappe
+		.call({
+			method: "fbr_fiscal_bridge.events.sales_invoice.get_last_fbr_attempt",
+			args: { docname: doc.name },
+		})
+		.then((r) => {
+			const attempt = r.message;
+			if (frm.doc.name !== doc.name || !attempt || attempt.status !== "Failed") return;
+
+			const when = frappe.datetime.str_to_user(attempt.datetime);
+			const reason = frappe.utils.escape_html(attempt.error || __("No reason recorded"));
+			const log_link = `<a href="/app/fbr-fiscal-component-logs/${encodeURIComponent(attempt.name)}">${__("View payload and response")}</a>`;
+			frm.dashboard.set_headline(
+				`${__("Last FBR attempt failed on {0}:", [when])} ${reason} &nbsp; ${log_link}`,
+				"red"
+			);
+		});
+}
 
 function add_send_to_fbr_button(frm) {
 	const doc = frm.doc;

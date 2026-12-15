@@ -144,9 +144,13 @@ def submit_invoice(invoice, data):
     # ✔ YOUR FBR LOGIC — RUN BEFORE SUBMISSION
     # ------------------------------------------------------------------
     fbr_success = False
+    fbr_error_message = None
     try:
-        fbr_response = send_pos_invoice_fbr(invoice_doc)
-        if fbr_response and fbr_response.get("invoice_number"):
+        # invoice_number is set only when FBR accepted the invoice; otherwise
+        # "error" says why, and the attempt is in FBR Fiscal Component Logs.
+        fbr_response = send_pos_invoice_fbr(invoice_doc) or {}
+        fbr_error_message = fbr_response.get("error")
+        if fbr_response.get("invoice_number"):
             # Keep the in-memory doc in step and leave `modified` untouched,
             # otherwise submit() below fails with a TimestampMismatchError
             # and would also write a blank fbr_invoice_no back over this one.
@@ -160,9 +164,8 @@ def submit_invoice(invoice, data):
             )
             frappe.db.commit()
             fbr_success = True
-        else:
-            frappe.log_error("FBR API did not return a valid invoice_number", "FBR Submit Error")
     except Exception as e:
+        fbr_error_message = str(e)
         frappe.log_error(frappe.get_traceback(), "FBR Submit Error")
         # Optionally, you can raise an exception here to stop further processing
         # raise frappe.ValidationError("FBR submission failed. Invoice not submitted.")
@@ -207,6 +210,7 @@ def submit_invoice(invoice, data):
         "name": invoice_doc.name,
         "status": invoice_doc.docstatus,
         "fbr_error": not fbr_success,
+        "fbr_error_message": fbr_error_message,
     }
 
 
